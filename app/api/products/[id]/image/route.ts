@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { ObjectId } from 'mongodb';
 import { getDb } from '@/lib/mongodb';
 import { findStoredProduct, isBlockedCatalogImage } from '@/lib/catalog';
 import { telegramApi } from '@/lib/telegram';
@@ -32,6 +33,29 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const imageValue = source === 'cover' ? product.imageUrl : color !== null ? product.colorImages?.[color] : product.images?.[index];
     if (!imageValue || isBlockedCatalogImage(imageValue)) {
       return new NextResponse('Image not found', { status: 404 });
+    }
+
+    // Admin-uploaded media is stored in admin_media as base64. Resolve these
+    // references before falling back to remote URLs or Telegram file IDs.
+    if (imageValue.startsWith('admin-media:')) {
+      const mediaId = imageValue.slice('admin-media:'.length);
+      if (!ObjectId.isValid(mediaId)) return new NextResponse('Image not found', { status: 404 });
+
+      const media = await db.collection<{ dataBase64?: string; contentType?: string }>('admin_media')
+        .findOne({ _id: new ObjectId(mediaId) }, { projection: { dataBase64: 1, contentType: 1 } });
+      const base64 = typeof media?.dataBase64 === 'string' ? media.dataBase64.trim() : '';
+      if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
+        return new NextResponse('Image not found', { status: 404 });
+      }
+
+      const imageBuffer = Buffer.from(base64, 'base64');
+      if (!imageBuffer.length) return new NextResponse('Image not found', { status: 404 });
+
+      const headers = new Headers();
+      headers.set('content-type', media?.contentType || 'image/jpeg');
+      headers.set('content-length', String(imageBuffer.length));
+      headers.set('cache-control', 'public, max-age=3600, stale-while-revalidate=86400');
+      return new NextResponse(imageBuffer, { status: 200, headers });
     }
 
     // Some importers store HTTP(S) image URLs instead of Telegram file IDs.
