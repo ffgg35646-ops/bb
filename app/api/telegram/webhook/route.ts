@@ -552,7 +552,7 @@ async function showCategoryProductsForEdit(
     [{ text: 'القائمة الرئيسية', callback_data: 'main-menu' }]
   ];
 
-  const text = heading + (matches.length
+  const text = heading + (totalProducts > 0
     ? 'اضغط على المنتج الذي تريد تعديله.'
     : 'لا توجد منتجات مطابقة داخل هذا القسم.');
 
