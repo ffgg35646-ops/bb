@@ -1445,6 +1445,64 @@ body { background: #fff; color: #1d1d1f; font-family: -apple-system, BlinkMacSys
 }
 
 /* Editable promotion slider */
+.category-banner-slider {
+  width: 100%;
+  margin-top: 14px;
+}
+.category-banner-frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  aspect-ratio: 3.8 / 1;
+  min-height: 126px;
+  max-height: 360px;
+  border: 1px solid #e1e4e7;
+  border-radius: 18px;
+  background: #f6f7f8;
+}
+.category-banner-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  direction: ltr;
+  transition: transform 760ms cubic-bezier(.22, .61, .36, 1);
+  will-change: transform;
+}
+.category-banner-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+}
+.category-banner-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.category-banner-dots {
+  position: absolute;
+  bottom: 12px;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+}
+.category-banner-dots button {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: rgba(255,255,255,.72);
+  box-shadow: 0 1px 4px rgba(0,0,0,.2);
+}
+.category-banner-dots button.is-active {
+  width: 24px;
+  background: #fff;
+}
+
 .store-promo-slider { padding-top: 18px; }
 .store-promo-frame {
   position: relative; width: 100%; overflow: hidden; aspect-ratio: 3.8 / 1;

@@ -65,11 +65,7 @@ export default function StoreBannerSlider({ initialBanners }: { initialBanners: 
     return () => window.cancelAnimationFrame(frame);
   }, [trackTransitionEnabled]);
 
-  if (!banners.length) return (
-    <section className="store-promo-slider container" aria-label="العروض والإعلانات">
-      <div className="store-promo-empty" role="status"><span>عروض المتجر</span><strong>مساحة العروض والإعلانات</strong><p>تظهر صور السلايدر هنا بمجرد إضافتها من البوت: تعديلات أخرى ← السلايدر ← إضافة صورة.</p></div>
-    </section>
-  );
+  if (!banners.length) return null;
   const active = banners[activeIndex];
   if (!active) return null;
 

@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCart, type StoreCategory } from '@/components/CartProvider';
 import { formatPrice, type Product } from '@/lib/products';
 import StoreBannerSlider from '@/components/StoreBannerSlider';
+import CategoryBannerSlider from '@/components/CategoryBannerSlider';
+import type { CategoryBannersByCategory } from '@/lib/category-banners';
 import type { StoreBanner } from '@/lib/store-banners';
 import CustomerReviews from '@/components/CustomerReviews';
 
@@ -94,10 +96,12 @@ export type InitialStoreCatalog = {
 
 export default function StoreHome({
   initialCatalog = null,
-  initialBanners = null
+  initialBanners = null,
+  initialCategoryBanners = null
 }: {
   initialCatalog?: InitialStoreCatalog | null;
   initialBanners?: StoreBanner[] | null;
+  initialCategoryBanners?: CategoryBannersByCategory | null;
 }) {
   const { catalogProducts, catalogCategories, catalogStatus } = useCart();
   // Prefer the fresh server-rendered MongoDB snapshot on the first paint.
@@ -130,7 +134,33 @@ export default function StoreHome({
   }, []);
   const [selectedCategory, setSelectedCategory] = useState('');
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
+  const [categoryBanners, setCategoryBanners] = useState<CategoryBannersByCategory>(initialCategoryBanners ?? {});
   const term = normalizeSearchValue(search);
+
+  useEffect(() => {
+    let alive = true;
+    const refreshCategoryBanners = async () => {
+      try {
+        const response = await fetch('/api/category-banners', { cache: 'no-store' });
+        if (!response.ok) return;
+        const data = await response.json() as { banners?: CategoryBannersByCategory };
+        if (!alive || !data.banners || typeof data.banners !== 'object' || Array.isArray(data.banners)) return;
+        setCategoryBanners(data.banners);
+      } catch {
+        // Preserve the last successfully loaded category banners during brief connection failures.
+      }
+    };
+
+    void refreshCategoryBanners();
+    const timer = window.setInterval(() => { void refreshCategoryBanners(); }, 30_000);
+    const handleFocus = () => { void refreshCategoryBanners(); };
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, []);
 
   const searchedProducts = useMemo(
     () => products.filter((product) => matchesSearch(product, term)),
@@ -328,6 +358,10 @@ export default function StoreHome({
               ) : (
                 <div className="category-no-products">سيتم عرض المنتجات هنا عند إضافتها من لوحة الإدارة.</div>
               )}
+              <CategoryBannerSlider
+                categoryName={category.name}
+                banners={categoryBanners[category.id] ?? []}
+              />
             </section>
           );
         }) : (

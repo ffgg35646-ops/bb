@@ -77,14 +77,14 @@ type FlowStep =
   | 'product_name' | 'product_colors' | 'product_storage' | 'product_storage_price' | 'product_price' | 'product_details' | 'product_images'
   | 'edit_product_name' | 'edit_product_colors' | 'edit_product_storage' | 'edit_product_price' | 'edit_product_details' | 'edit_product_images' | 'edit_product_color_image'
   | 'edit_product_storage_add' | 'edit_product_storage_select_edit' | 'edit_product_storage_edit_value' | 'edit_product_storage_select_delete'
-  | 'contact_whatsapp' | 'cancel_reason' | 'slider_image' | 'footer_edit_text' | 'footer_confirm_save'
+  | 'contact_whatsapp' | 'cancel_reason' | 'slider_image' | 'category_banner_image' | 'footer_edit_text' | 'footer_confirm_save'
   | 'footer_vat_number' | 'brand_project_name' | 'footer_icon_image' | 'footer_icon_link'
   | 'store_logo_image' | 'search_products';
 
 type AdminSession = {
   telegramUserId: number;
   chatId: number;
-  workflow: 'add_section' | 'rename_section' | 'move_section' | 'add_product' | 'edit_product' | 'edit_product_search' | 'contact' | 'cancel_order' | 'slider' | 'footer_content' | 'footer_settings' | 'store_logo';
+  workflow: 'add_section' | 'rename_section' | 'move_section' | 'add_product' | 'edit_product' | 'edit_product_search' | 'contact' | 'cancel_order' | 'slider' | 'category_banners' | 'footer_content' | 'footer_settings' | 'store_logo';
   step: FlowStep;
   data: FlowData;
   updatedAt: Date;
@@ -146,6 +146,7 @@ type StoreBannerRecord = {
   contentType?: string;
   imageSize?: number;
   alt?: string;
+  categoryId?: string;
   createdAt: Date;
   createdByTelegramId?: number;
   createdBySystem?: boolean;
@@ -1326,6 +1327,88 @@ async function showBannersForDelete(db: Db, chatId: number) {
   );
 }
 
+
+async function showCategoryBannersMenu(db: Db, chatId: number) {
+  const sections = sortStoreCategoriesBySourceOrder(await db.collection<StoreCategory>('categories')
+    .find({ deleted: { $ne: true } })
+    .limit(80)
+    .toArray());
+
+  if (!sections.length) {
+    await sendTelegramMessage(chatId, 'لا توجد أقسام لإدارة بانراتها.', {
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '↩ رجوع إلى تعديلات أخرى', callback_data: 'footer-settings-menu' }],
+          [{ text: 'القائمة الرئيسية', callback_data: 'main-menu' }]
+        ]
+      }
+    });
+    return;
+  }
+
+  const counts = await Promise.all(sections.map((section) =>
+    db.collection('category_banners').countDocuments({ categoryId: section._id.toHexString() })
+  ));
+  const keyboard = sections.map((section, index) => [{
+    text: (section.name + ' (' + counts[index] + ')').slice(0, 64),
+    callback_data: 'category-banners:' + section._id.toHexString()
+  }]);
+
+  await sendTelegramMessage(chatId, 'اختر القسم لإضافة بانراته أو تعديل الصور الموجودة:', {
+    reply_markup: {
+      inline_keyboard: [
+        ...keyboard,
+        [{ text: '↩ رجوع إلى تعديلات أخرى', callback_data: 'footer-settings-menu' }],
+        [{ text: 'القائمة الرئيسية', callback_data: 'main-menu' }]
+      ]
+    }
+  });
+}
+
+async function showCategoryBannersForCategory(db: Db, chatId: number, categoryId: string, notice = '') {
+  if (!isObjectId(categoryId)) {
+    await sendTelegramMessage(chatId, 'معرّف القسم غير صالح.');
+    return;
+  }
+
+  const category = await db.collection<StoreCategory>('categories').findOne({
+    _id: new ObjectId(categoryId),
+    deleted: { $ne: true }
+  });
+  if (!category) {
+    await showCategoryBannersMenu(db, chatId);
+    return;
+  }
+
+  const banners = await db.collection<StoreBannerRecord & { categoryId: string }>('category_banners')
+    .find({ categoryId })
+    .sort({ createdAt: 1, _id: 1 })
+    .limit(12)
+    .toArray();
+
+  const imageRows = banners.map((banner, index) => [{
+    text: '🗑 حذف الصورة ' + (index + 1),
+    callback_data: 'category-banner-delete:' + categoryId + ':' + banner._id.toHexString()
+  }]);
+  const message = [
+    ...(notice ? [notice, ''] : []),
+    'بانرات قسم: ' + category.name,
+    'عدد الصور: ' + banners.length,
+    ...(!banners.length ? ['لا توجد صور مضافة لهذا القسم.'] : [])
+  ].join('\\n');
+
+  await sendTelegramMessage(chatId, message, {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '➕ إضافة صورة', callback_data: 'category-banner-add:' + categoryId }],
+        ...imageRows,
+        [{ text: '↩ رجوع للأقسام', callback_data: 'category-banners' }],
+        [{ text: '↩ رجوع إلى تعديلات أخرى', callback_data: 'footer-settings-menu' }]
+      ]
+    }
+  });
+}
+
 async function showFooterPages(chatId: number, group: 'policies' | 'customer-service') {
   const pages = Object.entries(FOOTER_PAGE_DEFINITIONS).filter(([, page]) => page.group === group);
   const title = group === 'policies' ? 'السياسات' : 'خدمات العملاء';
@@ -1491,6 +1574,7 @@ async function showFooterSettings(db: Db, chatId: number) {
           [{ text: 'الأيقونة الأولى', callback_data: 'footer-setting:icon-one' }, { text: 'الأيقونة الثانية', callback_data: 'footer-setting:icon-two' }],
           [{ text: 'الرقم الضريبي', callback_data: 'footer-setting:vat' }],
           [{ text: '🖼️ تعديل الشعار', callback_data: 'footer-setting:logo' }, { text: '🖼️ السلايدر', callback_data: 'footer-setting:slider' }],
+          [{ text: 'بانرات الأقسام', callback_data: 'footer-setting:category-banners' }],
           [{ text: 'السياسات', callback_data: 'footer-setting:policies' }, { text: 'خدمات العملاء', callback_data: 'footer-setting:customer-service' }],
           [{ text: '📞 الاتصال', callback_data: 'footer-setting:contact' }],
           [{ text: '⭐ تقييمات العملاء (' + reviewCount + ')', callback_data: 'footer-setting:reviews' }],
@@ -1731,6 +1815,53 @@ async function handleCallback(db: Db, callback: TelegramCallback) {
     return;
   }
 
+  if (action === 'category-banners') {
+    await db.collection('telegram_sessions').deleteOne({ telegramUserId: callback.from.id });
+    if (id && isObjectId(id)) {
+      await showCategoryBannersForCategory(db, chatId, id);
+    } else {
+      await showCategoryBannersMenu(db, chatId);
+    }
+    return;
+  }
+  if (action === 'category-banner-add' && id && isObjectId(id)) {
+    const category = await db.collection<StoreCategory>('categories').findOne({
+      _id: new ObjectId(id),
+      deleted: { $ne: true }
+    });
+    if (!category) {
+      await showCategoryBannersMenu(db, chatId);
+      return;
+    }
+    const bannerCount = await db.collection('category_banners').countDocuments({ categoryId: id });
+    if (bannerCount >= 12) {
+      await showCategoryBannersForCategory(db, chatId, id, 'وصل القسم إلى الحد الأقصى وهو 12 صورة.');
+      return;
+    }
+    await startFlow(
+      db,
+      callback.from.id,
+      chatId,
+      'category_banners',
+      'category_banner_image',
+      { categoryId: id, categoryName: category.name },
+      'أرسل صورة البانر للقسم «' + category.name + '». اكتب /cancel للإلغاء.'
+    );
+    return;
+  }
+  if (action === 'category-banner-delete' && id && field && isObjectId(id) && isObjectId(field)) {
+    const result = await db.collection('category_banners').deleteOne({
+      _id: new ObjectId(field),
+      categoryId: id
+    });
+    await showCategoryBannersForCategory(
+      db,
+      chatId,
+      id,
+      result.deletedCount ? '✅ تم حذف الصورة.' : 'الصورة غير موجودة أو سبق حذفها.'
+    );
+    return;
+  }
   if (action === 'slider-menu') {
     await db.collection('telegram_sessions').deleteOne({ telegramUserId: callback.from.id });
     await showSliderMenu(chatId);
@@ -1752,6 +1883,11 @@ async function handleCallback(db: Db, callback: TelegramCallback) {
   }
   if (action === 'footer-settings-menu') {
     await showFooterSettings(db, chatId);
+    return;
+  }
+  if (action === 'footer-setting' && id === 'category-banners') {
+    await db.collection('telegram_sessions').deleteOne({ telegramUserId: callback.from.id });
+    await showCategoryBannersMenu(db, chatId);
     return;
   }
   if (action === 'footer-setting' && id === 'logo') {
@@ -2690,6 +2826,57 @@ async function handleFlowMessage(db: Db, session: AdminSession, message: Telegra
     });
     await db.collection('telegram_sessions').deleteOne({ telegramUserId: session.telegramUserId });
     await sendMainMenu(db, chatId, '✅ تمت إضافة صورة السلايدر وحفظها في المتجر.');
+    return;
+  }
+
+  if (session.workflow === 'category_banners' && session.step === 'category_banner_image') {
+    const categoryId = session.data.categoryId || '';
+    if (!isObjectId(categoryId)) {
+      await db.collection('telegram_sessions').deleteOne({ telegramUserId: session.telegramUserId });
+      await showCategoryBannersMenu(db, chatId);
+      return;
+    }
+    const category = await db.collection<StoreCategory>('categories').findOne({
+      _id: new ObjectId(categoryId),
+      deleted: { $ne: true }
+    });
+    if (!category) {
+      await db.collection('telegram_sessions').deleteOne({ telegramUserId: session.telegramUserId });
+      await showCategoryBannersMenu(db, chatId);
+      return;
+    }
+    if (!message.photo?.length) {
+      await sendTelegramMessage(chatId, 'أرسل الصورة كصورة في تيليجرام، وليس كرابط نصي. اكتب /cancel للإلغاء.');
+      return;
+    }
+
+    const bannerCount = await db.collection('category_banners').countDocuments({ categoryId });
+    if (bannerCount >= 12) {
+      await sendTelegramMessage(chatId, 'وصل القسم إلى الحد الأقصى وهو 12 صورة. احذف صورة قبل إضافة أخرى.');
+      return;
+    }
+
+    const photo = message.photo[message.photo.length - 1];
+    let savedImage: Awaited<ReturnType<typeof downloadSliderImage>>;
+    try {
+      savedImage = await downloadSliderImage(photo.file_id);
+    } catch (error) {
+      console.error('Category banner upload failed:', error instanceof Error ? error.message : 'Unknown error');
+      await sendTelegramMessage(chatId, 'تعذر حفظ الصورة. أعد إرسال صورة أصغر من 8 ميجابايت.');
+      return;
+    }
+
+    await db.collection<StoreBannerRecord & { categoryId: string }>('category_banners').insertOne({
+      _id: new ObjectId(),
+      categoryId,
+      fileId: photo.file_id,
+      alt: 'بانر ' + category.name,
+      ...savedImage,
+      createdAt: new Date(),
+      createdByTelegramId: session.telegramUserId
+    });
+    await db.collection('telegram_sessions').deleteOne({ telegramUserId: session.telegramUserId });
+    await showCategoryBannersForCategory(db, chatId, categoryId, '✅ تمت إضافة الصورة للقسم.');
     return;
   }
 
