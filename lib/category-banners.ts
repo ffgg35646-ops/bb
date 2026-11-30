@@ -14,6 +14,7 @@ type StoredCategoryBanner = {
   imageUrl?: string;
   alt?: string;
   createdAt?: Date;
+  updatedAt?: Date;
 };
 
 function isHttpsImageUrl(value: unknown): value is string {
@@ -38,11 +39,16 @@ export async function listCategoryBanners(db: Db): Promise<CategoryBannersByCate
     if (!ObjectId.isValid(categoryId)) continue;
 
     const id = record._id.toHexString();
+    const updatedAt = record.updatedAt instanceof Date
+      ? record.updatedAt.getTime()
+      : record.createdAt instanceof Date
+        ? record.createdAt.getTime()
+        : 0;
     const banner: CategoryBanner = {
       id,
       imageUrl: isHttpsImageUrl(record.imageUrl)
         ? record.imageUrl
-        : '/api/category-banners/' + id + '/image',
+        : '/api/category-banners/' + id + '/image' + (updatedAt ? '?v=' + updatedAt : ''),
       alt: typeof record.alt === 'string' && record.alt.trim() ? record.alt.trim() : 'بانر القسم'
     };
     (grouped[categoryId] ||= []).push(banner);

@@ -1876,11 +1876,7 @@ async function handleCallback(db: Db, callback: TelegramCallback) {
       'category_banners',
       'category_banner_image',
       { categoryId: id, categoryName: category.name, bannerId: field },
-      'أرسل الصورة الجديدة بدل الصورة رقم ' +
-        (await db.collection('category_banners').countDocuments({
-          categoryId: id,
-          createdAt: { $lte: banner.createdAt }
-        })) + '. اكتب /cancel للإلغاء.'
+      'أرسل الصورة الجديدة بدل الصورة المحددة. اكتب /cancel للإلغاء.'
     );
     return;
   }
