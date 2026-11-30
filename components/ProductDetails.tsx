@@ -221,6 +221,36 @@ export default function ProductDetails({ product }: { product: Product }) {
             </div>
           </section>
 
+          <section className="product-detail-benefits" aria-label="مميزات الشراء">
+            <div className="product-detail-benefit">
+              <span className="product-detail-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M3 7h11v10H3zM14 10h4l3 4v3h-7zM7.5 20a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM17.5 20a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/></svg>
+              </span>
+              <strong>توصيل مجاني</strong>
+              <span>24 ساعة</span>
+            </div>
+            <div className="product-detail-benefit">
+              <span className="product-detail-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.3 2.3 4.8-5"/></svg>
+              </span>
+              <strong>ضمان موثوق</strong>
+              <span>سنتين</span>
+            </div>
+            <div className="product-detail-benefit">
+              <span className="product-detail-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9M8 5.3l8 4.5"/></svg>
+              </span>
+              <strong>متوفر بالمخزون</strong>
+            </div>
+            <div className="product-detail-benefit">
+              <span className="product-detail-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+              </span>
+              <strong>شحن سريع</strong>
+              <span>خلال 24-48 ساعة</span>
+            </div>
+          </section>
+
           <div className="product-detail-actions-row">
             <button type="button" className="product-detail-add" onClick={handleAdd}>
               متابعة الطلب
