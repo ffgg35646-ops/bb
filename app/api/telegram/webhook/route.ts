@@ -403,8 +403,8 @@ async function listSectionsForEdit(db: Db, chatId: number) {
 
 async function listSectionsForProduct(db: Db, chatId: number) {
   await ensureDefaultProducts(db);
-  const sections = await db.collection<StoreCategory>('categories')
-    .find({ deleted: { $ne: true } }).sort({ name: 1 }).limit(80).toArray();
+  const sections = sortStoreCategoriesBySourceOrder(await db.collection<StoreCategory>('categories')
+    .find({ deleted: { $ne: true } }).limit(80).toArray());
   if (!sections.length) {
     await sendMainMenu(db, chatId, 'لا توجد أقسام نشطة. استخدم «إضافة قسم» لإنشاء قسم أولًا.');
     return;
@@ -416,23 +416,22 @@ async function listSectionsForProduct(db: Db, chatId: number) {
 
 async function listProductSectionsForEdit(db: Db, chatId: number) {
   await ensureDefaultProducts(db);
-  const sections = await db.collection<StoreCategory>('categories')
+  const sections = sortStoreCategoriesBySourceOrder(await db.collection<StoreCategory>('categories')
     .find({ deleted: { $ne: true } })
     .project({ _id: 1, name: 1 })
-    .sort({ name: 1 })
     .limit(80)
-    .toArray();
+    .toArray());
 
   if (!sections.length) {
     await sendMainMenu(db, chatId, 'لا توجد أقسام متاحة لتعديل المنتجات.');
     return;
   }
 
-  await sendTelegramMessage(chatId, '📂 اختر القسم أولًا لعرض منتجاته والبحث داخل هذا القسم فقط:', {
+  await sendTelegramMessage(chatId, '📂 اختر القسم لعرض منتجاته. ستظهر المنتجات مرتبة تحت القسم الذي تختاره:', {
     reply_markup: {
       inline_keyboard: [
-        ...sections.map((section) => [{
-          text: section.name.slice(0, 55),
+        ...sections.map((section, index) => [{
+          text: (index + 1) + '. 📂 ' + section.name.slice(0, 48),
           callback_data: 'edit-products-section:' + section._id.toHexString()
         }]),
         [{ text: '↩ رجوع إلى القائمة الرئيسية', callback_data: 'main-menu' }]
@@ -478,7 +477,9 @@ async function showCategoryProductsForEdit(
       $or: [{ categoryId }, { category: section.name }]
     })
     .project({ _id: 1, name: 1, price: 1 })
-    .sort({ updatedAt: -1, name: 1 })
+    // Keep products under their selected category in a stable name order.
+    // Sorting by updatedAt made the same category appear to reshuffle after edits.
+    .sort({ name: 1, _id: 1 })
     .limit(250)
     .toArray();
 
@@ -489,6 +490,7 @@ async function showCategoryProductsForEdit(
   const shown = matches.slice(0, 40);
   const heading = [
     '📂 القسم: ' + section.name,
+    'المنتجات التابعة لهذا القسم فقط:',
     normalizedQuery ? 'نتائج البحث عن: ' + searchQuery : 'كل منتجات القسم',
     '',
     'عدد المنتجات: ' + matches.length,
@@ -1977,9 +1979,19 @@ async function handleCallback(db: Db, callback: TelegramCallback) {
     const section = await db.collection<StoreCategory>('categories').findOne({ _id: new ObjectId(id), deleted: { $ne: true } });
     if (!section) return void await sendTelegramMessage(chatId, 'القسم غير موجود أو سبق حذفه.');
     const sections = sortStoreCategoriesBySourceOrder(await db.collection<StoreCategory>('categories').find({ deleted: { $ne: true } }).toArray());
+    const orderedNames = sections.slice(0, 30)
+      .map((item, index) => (index + 1) + '. ' + item.name)
+      .join('\n');
+    const remainingCount = Math.max(0, sections.length - 30);
     await startFlow(db, callback.from.id, chatId, 'move_section', 'move_section_position', {
       categoryId: section._id.toHexString(), categoryName: section.name
-    }, 'تحريك القسم: ' + section.name + '\n\nالترتيب الحالي: ' + (sections.findIndex((item) => item._id.equals(section._id)) + 1) + '\nعدد الأقسام: ' + sections.length + '\n\nاكتب رقم الترتيب الجديد من 1 إلى ' + sections.length + '.');
+    }, 'تحريك القسم: ' + section.name
+      + '\n\nالترتيب الحالي: ' + (sections.findIndex((item) => item._id.equals(section._id)) + 1)
+      + '\nعدد الأقسام: ' + sections.length
+      + '\n\nاكتب رقم الترتيب الجديد من 1 إلى ' + sections.length + '.'
+      + '\n1 = أول قسم في الموقع، و2 = ثاني قسم.'
+      + '\n\nالترتيب الحالي للأقسام:\n' + orderedNames
+      + (remainingCount ? '\n... وهناك ' + remainingCount + ' قسمًا آخر.' : ''));
     return;
   }
   if (action === 'delete-section') {
