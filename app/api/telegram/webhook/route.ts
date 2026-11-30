@@ -148,6 +148,7 @@ type StoreBannerRecord = {
   alt?: string;
   categoryId?: string;
   createdAt: Date;
+  updatedAt?: Date;
   createdByTelegramId?: number;
   createdBySystem?: boolean;
 };
@@ -1386,10 +1387,16 @@ async function showCategoryBannersForCategory(db: Db, chatId: number, categoryId
     .limit(12)
     .toArray();
 
-  const imageRows = banners.map((banner, index) => [{
-    text: '🗑 حذف الصورة ' + (index + 1),
-    callback_data: 'catb-del:' + categoryId + ':' + banner._id.toHexString()
-  }]);
+  const imageRows = banners.map((banner, index) => ([
+    {
+      text: '🔄 تغيير ' + (index + 1),
+      callback_data: 'catb-replace:' + categoryId + ':' + banner._id.toHexString()
+    },
+    {
+      text: '🗑 حذف ' + (index + 1),
+      callback_data: 'catb-del:' + categoryId + ':' + banner._id.toHexString()
+    }
+  ]));
   const message = [
     ...(notice ? [notice, ''] : []),
     'بانرات قسم: ' + category.name,
@@ -1846,6 +1853,34 @@ async function handleCallback(db: Db, callback: TelegramCallback) {
       'category_banner_image',
       { categoryId: id, categoryName: category.name },
       'أرسل صورة البانر للقسم «' + category.name + '». اكتب /cancel للإلغاء.'
+    );
+    return;
+  }
+  if (action === 'catb-replace' && id && field && isObjectId(id) && isObjectId(field)) {
+    const category = await db.collection<StoreCategory>('categories').findOne({
+      _id: new ObjectId(id),
+      deleted: { $ne: true }
+    });
+    const banner = await db.collection('category_banners').findOne({
+      _id: new ObjectId(field),
+      categoryId: id
+    });
+    if (!category || !banner) {
+      await showCategoryBannersForCategory(db, chatId, id, 'الصورة غير موجودة أو سبق حذفها.');
+      return;
+    }
+    await startFlow(
+      db,
+      callback.from.id,
+      chatId,
+      'category_banners',
+      'category_banner_image',
+      { categoryId: id, categoryName: category.name, bannerId: field },
+      'أرسل الصورة الجديدة بدل الصورة رقم ' +
+        (await db.collection('category_banners').countDocuments({
+          categoryId: id,
+          createdAt: { $lte: banner.createdAt }
+        })) + '. اكتب /cancel للإلغاء.'
     );
     return;
   }
@@ -2850,9 +2885,15 @@ async function handleFlowMessage(db: Db, session: AdminSession, message: Telegra
       return;
     }
 
+    const bannerId = session.data.bannerId || '';
     const bannerCount = await db.collection('category_banners').countDocuments({ categoryId });
-    if (bannerCount >= 12) {
+    if (!bannerId && bannerCount >= 12) {
       await sendTelegramMessage(chatId, 'وصل القسم إلى الحد الأقصى وهو 12 صورة. احذف صورة قبل إضافة أخرى.');
+      return;
+    }
+    if (bannerId && !isObjectId(bannerId)) {
+      await db.collection('telegram_sessions').deleteOne({ telegramUserId: session.telegramUserId });
+      await showCategoryBannersForCategory(db, chatId, categoryId, 'تعذر تحديد الصورة المطلوب استبدالها.');
       return;
     }
 
@@ -2866,17 +2907,44 @@ async function handleFlowMessage(db: Db, session: AdminSession, message: Telegra
       return;
     }
 
-    await db.collection<StoreBannerRecord & { categoryId: string }>('category_banners').insertOne({
-      _id: new ObjectId(),
-      categoryId,
-      fileId: photo.file_id,
-      alt: 'بانر ' + category.name,
-      ...savedImage,
-      createdAt: new Date(),
-      createdByTelegramId: session.telegramUserId
-    });
+    const categoryBanners = db.collection<StoreBannerRecord & { categoryId: string }>('category_banners');
+    if (bannerId) {
+      const result = await categoryBanners.updateOne(
+        { _id: new ObjectId(bannerId), categoryId },
+        {
+          $set: {
+            fileId: photo.file_id,
+            alt: 'بانر ' + category.name,
+            ...savedImage,
+            updatedAt: new Date(),
+            createdByTelegramId: session.telegramUserId
+          },
+          $unset: { imageUrl: '' }
+        }
+      );
+      if (!result.matchedCount) {
+        await db.collection('telegram_sessions').deleteOne({ telegramUserId: session.telegramUserId });
+        await showCategoryBannersForCategory(db, chatId, categoryId, 'الصورة غير موجودة أو سبق حذفها.');
+        return;
+      }
+    } else {
+      await categoryBanners.insertOne({
+        _id: new ObjectId(),
+        categoryId,
+        fileId: photo.file_id,
+        alt: 'بانر ' + category.name,
+        ...savedImage,
+        createdAt: new Date(),
+        createdByTelegramId: session.telegramUserId
+      });
+    }
     await db.collection('telegram_sessions').deleteOne({ telegramUserId: session.telegramUserId });
-    await showCategoryBannersForCategory(db, chatId, categoryId, '✅ تمت إضافة الصورة للقسم.');
+    await showCategoryBannersForCategory(
+      db,
+      chatId,
+      categoryId,
+      bannerId ? '✅ تم استبدال الصورة.' : '✅ تمت إضافة الصورة للقسم.'
+    );
     return;
   }
 
