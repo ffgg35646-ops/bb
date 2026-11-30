@@ -68,6 +68,7 @@ type FlowData = {
   content?: string;
   searchQuery?: string;
   searchMessageId?: number;
+  productPage?: number;
   logoBackgroundMode?: 'with' | 'without';
 };
 
@@ -427,17 +428,30 @@ async function listProductSectionsForEdit(db: Db, chatId: number) {
     return;
   }
 
-  await sendTelegramMessage(chatId, '📂 اختر القسم لعرض منتجاته. ستظهر المنتجات مرتبة تحت القسم الذي تختاره:', {
-    reply_markup: {
-      inline_keyboard: [
-        ...sections.map((section, index) => [{
-          text: (index + 1) + '. 📂 ' + section.name.slice(0, 48),
-          callback_data: 'edit-products-section:' + section._id.toHexString()
-        }]),
-        [{ text: '↩ رجوع إلى القائمة الرئيسية', callback_data: 'main-menu' }]
-      ]
+  const productsCollection = db.collection<StoredProduct>('products');
+  const sectionsWithCounts = await Promise.all(sections.map(async (section, index) => {
+    const categoryId = section._id.toHexString();
+    const productsCount = await productsCollection.countDocuments({
+      deleted: { $ne: true },
+      $or: [{ categoryId }, { category: section.name }]
+    });
+    return { section, index, productsCount };
+  }));
+
+  await sendTelegramMessage(chatId,
+    '📂 إدارة المنتجات حسب الأقسام\n\nاضغط على أي قسم لفتح قائمة منتجاته، ثم اختر المنتج المطلوب تعديله.\nكل قسم يعرض منتجاته فقط:',
+    {
+      reply_markup: {
+        inline_keyboard: [
+          ...sectionsWithCounts.map(({ section, index, productsCount }) => [{
+            text: '📁 ' + (index + 1) + '. ' + section.name.slice(0, 34) + ' (' + productsCount.toLocaleString('en-US') + ')',
+            callback_data: 'edit-products-section:' + section._id.toHexString()
+          }]),
+          [{ text: '↩ رجوع إلى القائمة الرئيسية', callback_data: 'main-menu' }]
+        ]
+      }
     }
-  });
+  );
 }
 
 function normalizeProductSearch(value: string) {
@@ -455,7 +469,8 @@ async function showCategoryProductsForEdit(
   chatId: number,
   categoryId: string,
   searchQuery = '',
-  messageId?: number
+  messageId?: number,
+  requestedPage = 0
 ) {
   if (!isObjectId(categoryId)) {
     await sendTelegramMessage(chatId, 'القسم المحدد غير صالح.');
@@ -471,32 +486,50 @@ async function showCategoryProductsForEdit(
     return;
   }
 
-  const products = await db.collection<StoredProduct>('products')
-    .find({
-      deleted: { $ne: true },
-      $or: [{ categoryId }, { category: section.name }]
-    })
-    .project({ _id: 1, name: 1, price: 1 })
-    // Keep products under their selected category in a stable name order.
-    // Sorting by updatedAt made the same category appear to reshuffle after edits.
-    .sort({ name: 1, _id: 1 })
-    .limit(250)
-    .toArray();
-
+  const productsCollection = db.collection<StoredProduct>('products');
+  const productFilter = {
+    deleted: { $ne: true },
+    $or: [{ categoryId }, { category: section.name }]
+  };
   const normalizedQuery = normalizeProductSearch(searchQuery);
-  const matches = normalizedQuery
-    ? products.filter((product) => normalizeProductSearch(product.name).includes(normalizedQuery))
-    : products;
-  const shown = matches.slice(0, 40);
+  const pageSize = 40;
+  let totalProducts = 0;
+  let shown: Array<Pick<StoredProduct, '_id' | 'name' | 'price'>> = [];
+  let currentPage = Math.max(0, Number.isInteger(requestedPage) ? requestedPage : 0);
+
+  if (normalizedQuery) {
+    // Search the full category, not just the first 250 products.
+    const products = await productsCollection.find(productFilter)
+      .project({ _id: 1, name: 1, price: 1 })
+      .sort({ name: 1, _id: 1 })
+      .toArray();
+    const matches = products.filter((product) => normalizeProductSearch(product.name).includes(normalizedQuery));
+    totalProducts = matches.length;
+    const resultPages = Math.max(1, Math.ceil(totalProducts / pageSize));
+    currentPage = Math.min(currentPage, resultPages - 1);
+    shown = matches.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  } else {
+    totalProducts = await productsCollection.countDocuments(productFilter);
+    const resultPages = Math.max(1, Math.ceil(totalProducts / pageSize));
+    currentPage = Math.min(currentPage, resultPages - 1);
+    shown = await productsCollection.find(productFilter)
+      .project({ _id: 1, name: 1, price: 1 })
+      .sort({ name: 1, _id: 1 })
+      .skip(currentPage * pageSize)
+      .limit(pageSize)
+      .toArray();
+  }
+
+  const pageCount = Math.max(1, Math.ceil(totalProducts / pageSize));
   const heading = [
-    '📂 القسم: ' + section.name,
-    'المنتجات التابعة لهذا القسم فقط:',
+    '📁 القسم: ' + section.name,
+    'قائمة المنتجات التابعة لهذا القسم فقط:',
     normalizedQuery ? 'نتائج البحث عن: ' + searchQuery : 'كل منتجات القسم',
     '',
-    'عدد المنتجات: ' + matches.length,
-    matches.length > 40 ? 'يتم عرض أول 40 منتجًا.' : '',
+    'عدد المنتجات: ' + totalProducts,
+    'الصفحة: ' + (currentPage + 1) + ' من ' + pageCount,
     ''
-  ].filter(Boolean).join('\n');
+  ].join('\n');
 
   const keyboard = [
     ...shown.map((product) => [{
@@ -511,6 +544,10 @@ async function showCategoryProductsForEdit(
       text: 'عرض كل منتجات القسم',
       callback_data: 'product-search-clear:' + categoryId
     }]] : []),
+    ...(pageCount > 1 ? [[
+      ...(currentPage > 0 ? [{ text: '⬅ السابق', callback_data: 'product-page:' + categoryId + ':' + (currentPage - 1) }] : []),
+      ...(currentPage < pageCount - 1 ? [{ text: 'التالي ➡', callback_data: 'product-page:' + categoryId + ':' + (currentPage + 1) }] : [])
+    ]] : []),
     [{ text: '↩ رجوع للأقسام', callback_data: 'edit-products-back' }],
     [{ text: 'القائمة الرئيسية', callback_data: 'main-menu' }]
   ];
@@ -1895,7 +1932,8 @@ async function handleCallback(db: Db, callback: TelegramCallback) {
         categoryId: section._id.toHexString(),
         categoryName: section.name,
         searchQuery: '',
-        searchMessageId: callback.message?.message_id
+        searchMessageId: callback.message?.message_id,
+        productPage: 0
       },
       updatedAt: new Date()
     };
@@ -1906,6 +1944,31 @@ async function handleCallback(db: Db, callback: TelegramCallback) {
   if (action === 'edit-products-back') {
     await db.collection('telegram_sessions').deleteOne({ telegramUserId: callback.from.id });
     await listProductSectionsForEdit(db, chatId);
+    return;
+  }
+  if (action === 'product-page') {
+    if (!isObjectId(id || '') || !/^\d+$/.test(field || '')) {
+      return void await sendTelegramMessage(chatId, 'تعذر تحديد صفحة المنتجات المطلوبة.');
+    }
+    const session = await db.collection<AdminSession>('telegram_sessions').findOne({
+      telegramUserId: callback.from.id,
+      workflow: 'edit_product_search',
+      step: 'search_products',
+      'data.categoryId': id
+    });
+    if (!session) {
+      return void await sendTelegramMessage(chatId, 'انتهت جلسة عرض المنتجات. اختر القسم مرة أخرى.');
+    }
+    const page = Number(field);
+    if (!Number.isSafeInteger(page) || page < 0) {
+      return void await sendTelegramMessage(chatId, 'رقم الصفحة غير صحيح.');
+    }
+    session.data.productPage = page;
+    session.data.searchMessageId = callback.message?.message_id;
+    await saveSession(db, session);
+    await showCategoryProductsForEdit(
+      db, chatId, id, session.data.searchQuery || '', callback.message?.message_id, page
+    );
     return;
   }
   if (action === 'product-search-start') {
@@ -1952,8 +2015,9 @@ async function handleCallback(db: Db, callback: TelegramCallback) {
       return;
     }
     session.data.searchQuery = '';
+    session.data.productPage = 0;
     await saveSession(db, session);
-    await showCategoryProductsForEdit(db, chatId, id, '', callback.message?.message_id);
+    await showCategoryProductsForEdit(db, chatId, id, '', callback.message?.message_id, 0);
     return;
   }
   if (action === 'product-section') {
@@ -2064,7 +2128,8 @@ async function handleCallback(db: Db, callback: TelegramCallback) {
       chatId,
       id,
       session?.data.searchQuery || '',
-      callback.message?.message_id
+      callback.message?.message_id,
+      session?.data.productPage || 0
     );
     return;
   }
@@ -2438,13 +2503,15 @@ async function handleFlowMessage(db: Db, session: AdminSession, message: Telegra
       return;
     }
     session.data.searchQuery = value.slice(0, 80);
+    session.data.productPage = 0;
     await saveSession(db, session);
     await showCategoryProductsForEdit(
       db,
       chatId,
       session.data.categoryId,
       session.data.searchQuery,
-      session.data.searchMessageId
+      session.data.searchMessageId,
+      0
     );
     return;
   }
