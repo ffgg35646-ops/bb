@@ -419,7 +419,7 @@ async function listProductSectionsForEdit(db: Db, chatId: number) {
   await ensureDefaultProducts(db);
   const sections = sortStoreCategoriesBySourceOrder(await db.collection<StoreCategory>('categories')
     .find({ deleted: { $ne: true } })
-    .project({ _id: 1, name: 1 })
+    .project({ _id: 1, name: 1, displayOrder: 1, createdAt: 1 })
     .limit(80)
     .toArray());
 
