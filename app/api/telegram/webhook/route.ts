@@ -1388,14 +1388,14 @@ async function showCategoryBannersForCategory(db: Db, chatId: number, categoryId
 
   const imageRows = banners.map((banner, index) => [{
     text: '🗑 حذف الصورة ' + (index + 1),
-    callback_data: 'category-banner-delete:' + categoryId + ':' + banner._id.toHexString()
+    callback_data: 'catb-del:' + categoryId + ':' + banner._id.toHexString()
   }]);
   const message = [
     ...(notice ? [notice, ''] : []),
     'بانرات قسم: ' + category.name,
     'عدد الصور: ' + banners.length,
     ...(!banners.length ? ['لا توجد صور مضافة لهذا القسم.'] : [])
-  ].join('\\n');
+  ].join('\n');
 
   await sendTelegramMessage(chatId, message, {
     reply_markup: {
@@ -1849,7 +1849,7 @@ async function handleCallback(db: Db, callback: TelegramCallback) {
     );
     return;
   }
-  if (action === 'category-banner-delete' && id && field && isObjectId(id) && isObjectId(field)) {
+  if (action === 'catb-del' && id && field && isObjectId(id) && isObjectId(field)) {
     const result = await db.collection('category_banners').deleteOne({
       _id: new ObjectId(field),
       categoryId: id
