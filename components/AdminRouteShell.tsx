@@ -12,6 +12,12 @@ export default function AdminRouteShell({ children }: { children: ReactNode }) {
     <div className="bb-admin-route" dir="rtl">
       {children}
       <style jsx global>{`
+        body:has(.bb-admin-route) .store-utility-bar,
+        body:has(.bb-admin-route) .site-header,
+        body:has(.bb-admin-route) .store-category-bar,
+        body:has(.bb-admin-route) .store-site-footer,
+        body:has(.bb-admin-route) .mobile-bottom-nav,
+        body:has(.bb-admin-route) .whatsapp-support-wrap,
         body.bb-admin-screen .store-utility-bar,
         body.bb-admin-screen .site-header,
         body.bb-admin-screen .store-category-bar,
@@ -20,6 +26,7 @@ export default function AdminRouteShell({ children }: { children: ReactNode }) {
         body.bb-admin-screen .whatsapp-support-wrap {
           display: none !important;
         }
+        body:has(.bb-admin-route) .mobile-app-shell,
         body.bb-admin-screen .mobile-app-shell {
           min-height: 100vh;
           padding-bottom: 0 !important;
