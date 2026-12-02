@@ -71,7 +71,7 @@ export default function CaseMaskEditor({ productId, token }: { productId: string
       maskCanvas.width = image.naturalWidth;
       maskCanvas.height = image.naturalHeight;
       maskCanvasRef.current = maskCanvas;
-      setStatus('ارسم فوق الكفر فقط باللون الأخضر، ثم احفظ التحديد.');
+      setStatus('ارسم فوق الكفر فقط باللون السماوي، ثم احفظ التحديد.');
     };
     image.onerror = () => {
       if (!cancelled) setStatus('تعذر تحميل صورة الغلاف. تحقق من صورة المنتج وحاول مرة أخرى.');
@@ -108,8 +108,8 @@ export default function CaseMaskEditor({ productId, token }: { productId: string
     for (const context of [overlayContext, maskContext]) {
       context.save();
       context.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
-      context.strokeStyle = erase ? 'rgba(0,0,0,1)' : (context === overlayContext ? 'rgba(16,185,129,0.48)' : '#ffffff');
-      context.fillStyle = erase ? 'rgba(0,0,0,1)' : (context === overlayContext ? 'rgba(16,185,129,0.48)' : '#ffffff');
+      context.strokeStyle = erase ? 'rgba(0,0,0,1)' : (context === overlayContext ? 'rgba(56, 166, 218, 0.42)' : '#ffffff');
+      context.fillStyle = erase ? 'rgba(0,0,0,1)' : (context === overlayContext ? 'rgba(56, 166, 218, 0.42)' : '#ffffff');
       context.lineWidth = lineWidth;
       context.lineCap = 'round';
       context.lineJoin = 'round';
@@ -236,17 +236,17 @@ export default function CaseMaskEditor({ productId, token }: { productId: string
   const imageLoaded = Boolean(info && !loading && maskCanvasRef.current);
 
   return (
-    <main style={{ maxWidth: 980, margin: '0 auto', padding: '24px 16px 48px', color: '#171717' }}>
+    <main style={{ maxWidth: 980, margin: '0 auto', padding: '24px 16px 48px', color: '#23465a' }}>
       <header style={{ marginBottom: 18 }}>
         <h1 style={{ fontSize: 24, fontWeight: 800, margin: '0 0 8px' }}>تحديد الكفر مجانًا</h1>
-        <p style={{ margin: 0, color: '#555', lineHeight: 1.8 }}>
+        <p style={{ margin: 0, color: '#55798c', lineHeight: 1.8 }}>
           {info?.productName || 'معاينة صورة الغلاف'}
         </p>
       </header>
 
-      <section style={{ background: '#f7f7f7', border: '1px solid #ddd', borderRadius: 14, padding: 14, marginBottom: 16, lineHeight: 1.9 }}>
+      <section style={{ background: '#f0f9ff', border: '1px solid #cce7f5', borderRadius: 14, padding: 14, marginBottom: 16, lineHeight: 1.9 }}>
         <strong>طريقة الاستخدام:</strong>
-        <div>1. ارسم بالفرشاة الخضراء فوق مساحة الكفر فقط.</div>
+        <div>1. ارسم بالفرشاة السماوية فوق مساحة الكفر فقط.</div>
         <div>2. بدّل إلى الممحاة لإزالة أي تحديد وصل للخلفية.</div>
         <div>3. اضغط «حفظ القناع». الخلفية وباقي صور المنتج لن تتغير.</div>
       </section>
@@ -271,7 +271,7 @@ export default function CaseMaskEditor({ productId, token }: { productId: string
             </label>
           </div>
 
-          <div style={{ position: 'relative', width: '100%', lineHeight: 0, border: '1px solid #ccc', borderRadius: 12, overflow: 'hidden', background: '#eee' }}>
+          <div style={{ position: 'relative', width: '100%', lineHeight: 0, border: '1px solid #cce7f5', borderRadius: 12, overflow: 'hidden', background: '#f5fbff' }}>
             <img src={info.imageUrl} alt="صورة غلاف المنتج" draggable={false} style={{ display: 'block', width: '100%', height: 'auto', userSelect: 'none' }} />
             <canvas
               ref={overlayRef}
@@ -285,7 +285,7 @@ export default function CaseMaskEditor({ productId, token }: { productId: string
             />
           </div>
 
-          <button type="button" onClick={() => void saveMask()} disabled={!selected || saving || !imageLoaded} style={{ ...toolButton(false), width: '100%', marginTop: 16, padding: '14px 18px', background: '#111', color: '#fff', borderColor: '#111', opacity: saving || !selected ? 0.55 : 1 }}>
+          <button type="button" onClick={() => void saveMask()} disabled={!selected || saving || !imageLoaded} style={{ ...toolButton(false), width: '100%', marginTop: 16, padding: '14px 18px', background: '#237da8', color: '#fff', borderColor: '#237da8', opacity: saving || !selected ? 0.55 : 1 }}>
             {saving ? 'جاري الحفظ...' : 'حفظ قناع الكفر'}
           </button>
         </>
@@ -300,11 +300,11 @@ export default function CaseMaskEditor({ productId, token }: { productId: string
 
 function toolButton(active: boolean): CSSProperties {
   return {
-    border: '1px solid ' + (active ? '#168a57' : '#ccc'),
+    border: '1px solid ' + (active ? '#55add8' : '#ccc'),
     borderRadius: 10,
     padding: '10px 14px',
-    background: active ? '#e8f7ef' : '#fff',
-    color: '#171717',
+    background: active ? '#e8f6ff' : '#fff',
+    color: '#23465a',
     fontWeight: 700,
     cursor: 'pointer'
   };
